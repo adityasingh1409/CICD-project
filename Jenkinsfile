@@ -76,10 +76,18 @@ pipeline {
         
         stage('Build Docker Image') {
             steps {
-                echo '🐳 Building Docker image...'
-                script {
-                    docker.build("${DOCKER_IMAGE}:${DOCKER_TAG}")
-                    docker.build("${DOCKER_IMAGE}:latest")
+                echo '🐳 Building Docker image (verbose output)...'
+                sh '''
+                    docker version || true
+                    docker info || true
+                    echo "Workspace files:"
+                    ls -la
+                '''
+                timeout(time: 15, unit: 'MINUTES') {
+                    script {
+                        sh "docker build --progress=plain -t ${DOCKER_IMAGE}:${DOCKER_TAG} ."
+                        sh "docker tag ${DOCKER_IMAGE}:${DOCKER_TAG} ${DOCKER_IMAGE}:latest"
+                    }
                 }
             }
         }
@@ -97,11 +105,17 @@ pipeline {
         
         stage('Push to Registry') {
             steps {
-                echo '📤 Pushing Docker image to registry...'
-                script {
-                    docker.withRegistry('https://registry.hub.docker.com', 'docker-hub-credentials') {
-                        docker.image("${DOCKER_IMAGE}:${DOCKER_TAG}").push()
-                        docker.image("${DOCKER_IMAGE}:latest").push()
+                echo '📤 Pushing Docker image to registry (explicit login)...'
+                timeout(time: 15, unit: 'MINUTES') {
+                    withCredentials([usernamePassword(credentialsId: 'docker-hub-credentials', usernameVariable: 'DOCKERHUB_USER', passwordVariable: 'DOCKERHUB_PASS')]) {
+                        sh '''
+                            set -e
+                            echo "Logging into Docker registry..."
+                            echo "$DOCKERHUB_PASS" | docker login -u "$DOCKERHUB_USER" --password-stdin
+                            echo "Pushing image ${DOCKER_IMAGE}:${DOCKER_TAG}..."
+                            docker push ${DOCKER_IMAGE}:${DOCKER_TAG}
+                            docker push ${DOCKER_IMAGE}:latest
+                        '''
                     }
                 }
             }
