@@ -1,5 +1,8 @@
 pipeline {
     agent any
+    options {
+        timestamps()
+    }
     
     environment {
         // Docker Configuration
@@ -78,16 +81,18 @@ pipeline {
             steps {
                 echo '🐳 Building Docker image (verbose output)...'
                 sh '''
-                    set -x
+                    set -euxo pipefail
                     docker version || true
                     docker info || true
                     echo "Workspace files:"
                     ls -la
                 '''
-                timeout(time: 15, unit: 'MINUTES') {
-                    script {
-                        sh "docker build --progress=plain -t ${DOCKER_IMAGE}:${DOCKER_TAG} ."
-                        sh "docker tag ${DOCKER_IMAGE}:${DOCKER_TAG} ${DOCKER_IMAGE}:latest"
+                retry(2) {
+                    timeout(time: 15, unit: 'MINUTES') {
+                        script {
+                            sh "docker build --progress=plain -t ${DOCKER_IMAGE}:${DOCKER_TAG} ."
+                            sh "docker tag ${DOCKER_IMAGE}:${DOCKER_TAG} ${DOCKER_IMAGE}:latest"
+                        }
                     }
                 }
             }
@@ -107,16 +112,23 @@ pipeline {
         stage('Push to Registry') {
             steps {
                 echo '📤 Pushing Docker image to registry (explicit login)...'
-                timeout(time: 15, unit: 'MINUTES') {
-                    withCredentials([usernamePassword(credentialsId: 'docker-hub-credentials', usernameVariable: 'DOCKERHUB_USER', passwordVariable: 'DOCKERHUB_PASS')]) {
-                        sh '''
-                            set -ex
-                            echo "Logging into Docker registry..."
-                            echo "$DOCKERHUB_PASS" | docker login -u "$DOCKERHUB_USER" --password-stdin
-                            echo "Pushing image ${DOCKER_IMAGE}:${DOCKER_TAG}..."
-                            docker push ${DOCKER_IMAGE}:${DOCKER_TAG}
-                            docker push ${DOCKER_IMAGE}:latest
-                        '''
+                retry(2) {
+                    timeout(time: 15, unit: 'MINUTES') {
+                        withCredentials([usernamePassword(credentialsId: 'docker-hub-credentials', usernameVariable: 'DOCKERHUB_USER', passwordVariable: 'DOCKERHUB_PASS')]) {
+                            sh '''
+                                set -exuo pipefail
+                                if [ -z "${DOCKERHUB_USER}" ]; then
+                                  echo "Docker credentials not provided; aborting."
+                                  exit 1
+                                fi
+                                echo "Logging into Docker registry..."
+                                echo "$DOCKERHUB_PASS" | docker login -u "$DOCKERHUB_USER" --password-stdin
+                                echo "Pushing image ${DOCKER_IMAGE}:${DOCKER_TAG}..."
+                                docker push ${DOCKER_IMAGE}:${DOCKER_TAG}
+                                docker push ${DOCKER_IMAGE}:latest
+                                docker logout || true
+                            '''
+                        }
                     }
                 }
             }
