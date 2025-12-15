@@ -1,0 +1,41 @@
+{
+  "name": "cicd-dashboard",
+  "version": "1.0.0",
+  "description": "CI/CD Pipeline Dashboard for monitoring automated deployments",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js",
+    "test": "echo \"No tests specified\" && exit 0",
+    "lint": "eslint .",
+    "build": "echo \"No build step required for static site\"",
+    "docker:build": "docker build -t cicd-dashboard .",
+    "docker:run": "docker run -p 3000:3000 cicd-dashboard"
+  },
+  "keywords": [
+    "cicd",
+    "devops",
+    "jenkins",
+    "docker",
+    "aws",
+    "dashboard",
+    "monitoring"
+  ],
+  "author": "Aditya",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.18.2",
+    "cors": "^2.8.5",
+    "helmet": "^7.0.0",
+    "compression": "^1.7.4",
+    "dotenv": "^16.0.3"
+  },
+  "devDependencies": {
+    "nodemon": "^2.0.22",
+    "eslint": "^8.42.0"
+  },
+  "engines": {
+    "node": ">=14.0.0",
+    "npm": ">=6.0.0"
+  }
+}

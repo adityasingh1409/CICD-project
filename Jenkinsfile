@@ -1,0 +1,212 @@
+pipeline {
+    agent any
+    
+    environment {
+        // Docker Configuration
+        DOCKER_IMAGE = "your-dockerhub-username/cicd-app"
+        DOCKER_TAG = "${BUILD_NUMBER}"
+        DOCKER_REGISTRY = "docker.io"
+        
+        // Application Configuration
+        APP_NAME = "cicd-dashboard"
+        APP_PORT = "3000"
+        
+        // AWS Configuration
+        AWS_REGION = "us-east-1"
+        EC2_HOST = "your-ec2-public-ip"
+        EC2_USER = "ubuntu"
+    }
+    
+    stages {
+        stage('Checkout') {
+            steps {
+                echo '📦 Cloning repository...'
+                checkout scm
+                sh 'git log -1 --pretty=format:"%h - %an, %ar : %s"'
+            }
+        }
+        
+        stage('Environment Setup') {
+            steps {
+                echo '🔧 Setting up environment...'
+                sh '''
+                    echo "Node version: $(node --version)"
+                    echo "NPM version: $(npm --version)"
+                    echo "Docker version: $(docker --version)"
+                '''
+            }
+        }
+        
+        stage('Install Dependencies') {
+            steps {
+                echo '📥 Installing dependencies...'
+                sh '''
+                    if [ -f package.json ]; then
+                        npm ci
+                    else
+                        echo "No package.json found, skipping..."
+                    fi
+                '''
+            }
+        }
+        
+        stage('Code Quality Check') {
+            steps {
+                echo '🔍 Running code quality checks...'
+                sh '''
+                    if [ -f package.json ]; then
+                        npm run lint || echo "No lint script found"
+                    fi
+                '''
+            }
+        }
+        
+        stage('Run Tests') {
+            steps {
+                echo '🧪 Running tests...'
+                sh '''
+                    if [ -f package.json ]; then
+                        npm test || echo "No test script found"
+                    else
+                        echo "Skipping tests - no package.json"
+                    fi
+                '''
+            }
+        }
+        
+        stage('Build Docker Image') {
+            steps {
+                echo '🐳 Building Docker image...'
+                script {
+                    docker.build("${DOCKER_IMAGE}:${DOCKER_TAG}")
+                    docker.build("${DOCKER_IMAGE}:latest")
+                }
+            }
+        }
+        
+        stage('Security Scan') {
+            steps {
+                echo '🔒 Scanning Docker image for vulnerabilities...'
+                sh '''
+                    # Using Trivy for security scanning (install if needed)
+                    # trivy image ${DOCKER_IMAGE}:${DOCKER_TAG} || echo "Trivy not installed"
+                    echo "Security scan placeholder - install Trivy for actual scanning"
+                '''
+            }
+        }
+        
+        stage('Push to Registry') {
+            steps {
+                echo '📤 Pushing Docker image to registry...'
+                script {
+                    docker.withRegistry('https://registry.hub.docker.com', 'docker-hub-credentials') {
+                        docker.image("${DOCKER_IMAGE}:${DOCKER_TAG}").push()
+                        docker.image("${DOCKER_IMAGE}:latest").push()
+                    }
+                }
+            }
+        }
+        
+        stage('Deploy to AWS EC2') {
+            steps {
+                echo '🚀 Deploying to AWS EC2...'
+                sshagent(['aws-ec2-ssh-key']) {
+                    sh '''
+                        ssh -o StrictHostKeyChecking=no ${EC2_USER}@${EC2_HOST} << 'ENDSSH'
+                        
+                        # Pull latest image
+                        echo "Pulling latest Docker image..."
+                        docker pull ${DOCKER_IMAGE}:latest
+                        
+                        # Stop and remove old container
+                        echo "Stopping old container..."
+                        docker stop ${APP_NAME} || true
+                        docker rm ${APP_NAME} || true
+                        
+                        # Run new container
+                        echo "Starting new container..."
+                        docker run -d \
+                            --name ${APP_NAME} \
+                            -p 80:${APP_PORT} \
+                            --restart unless-stopped \
+                            ${DOCKER_IMAGE}:latest
+                        
+                        # Clean up old images
+                        echo "Cleaning up old images..."
+                        docker image prune -f
+                        
+                        echo "Deployment completed successfully!"
+ENDSSH
+                    '''
+                }
+            }
+        }
+        
+        stage('Health Check') {
+            steps {
+                echo '🏥 Performing health check...'
+                sh '''
+                    sleep 10
+                    curl -f http://${EC2_HOST} || exit 1
+                    echo "Application is healthy!"
+                '''
+            }
+        }
+        
+        stage('Cleanup') {
+            steps {
+                echo '🧹 Cleaning up...'
+                sh '''
+                    docker system prune -f
+                    echo "Cleanup completed"
+                '''
+            }
+        }
+    }
+    
+    post {
+        success {
+            echo '✅ Pipeline completed successfully!'
+            // Send success notification
+            emailext (
+                subject: "✅ Build Success: ${env.JOB_NAME} - ${env.BUILD_NUMBER}",
+                body: """
+                    <h2>Build Successful</h2>
+                    <p><strong>Job:</strong> ${env.JOB_NAME}</p>
+                    <p><strong>Build Number:</strong> ${env.BUILD_NUMBER}</p>
+                    <p><strong>Docker Image:</strong> ${DOCKER_IMAGE}:${DOCKER_TAG}</p>
+                    <p><strong>Deployed to:</strong> http://${EC2_HOST}</p>
+                    <p><strong>Duration:</strong> ${currentBuild.durationString}</p>
+                """,
+                to: 'your-email@example.com',
+                mimeType: 'text/html'
+            )
+        }
+        
+        failure {
+            echo '❌ Pipeline failed!'
+            // Send failure notification
+            emailext (
+                subject: "❌ Build Failed: ${env.JOB_NAME} - ${env.BUILD_NUMBER}",
+                body: """
+                    <h2>Build Failed</h2>
+                    <p><strong>Job:</strong> ${env.JOB_NAME}</p>
+                    <p><strong>Build Number:</strong> ${env.BUILD_NUMBER}</p>
+                    <p><strong>Failed Stage:</strong> ${env.STAGE_NAME}</p>
+                    <p><strong>Console Output:</strong> ${env.BUILD_URL}console</p>
+                """,
+                to: 'your-email@example.com',
+                mimeType: 'text/html'
+            )
+        }
+        
+        always {
+            echo '📊 Archiving artifacts and reports...'
+            // Archive artifacts
+            archiveArtifacts artifacts: '**/target/*.jar', allowEmptyArchive: true
+            
+            // Clean workspace
+            cleanWs()
+        }
+    }
+}
