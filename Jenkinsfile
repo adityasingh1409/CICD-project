@@ -45,7 +45,13 @@ pipeline {
                 echo '📥 Installing dependencies...'
                 sh '''
                     if [ -f package.json ]; then
-                        npm ci
+                        if [ -f package-lock.json ] || [ -f npm-shrinkwrap.json ]; then
+                            echo "Found lockfile, running npm ci"
+                            npm ci
+                        else
+                            echo "No lockfile found, running npm install"
+                            npm install
+                        fi
                     else
                         echo "No package.json found, skipping..."
                     fi
