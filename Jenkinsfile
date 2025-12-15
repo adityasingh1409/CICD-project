@@ -78,6 +78,7 @@ pipeline {
             steps {
                 echo '🐳 Building Docker image (verbose output)...'
                 sh '''
+                    set -x
                     docker version || true
                     docker info || true
                     echo "Workspace files:"
@@ -109,7 +110,7 @@ pipeline {
                 timeout(time: 15, unit: 'MINUTES') {
                     withCredentials([usernamePassword(credentialsId: 'docker-hub-credentials', usernameVariable: 'DOCKERHUB_USER', passwordVariable: 'DOCKERHUB_PASS')]) {
                         sh '''
-                            set -e
+                            set -ex
                             echo "Logging into Docker registry..."
                             echo "$DOCKERHUB_PASS" | docker login -u "$DOCKERHUB_USER" --password-stdin
                             echo "Pushing image ${DOCKER_IMAGE}:${DOCKER_TAG}..."
