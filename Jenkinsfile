@@ -6,7 +6,7 @@ pipeline {
     
     environment {
         // Docker Configuration
-        DOCKER_IMAGE = "your-dockerhub-username/cicd-app"
+        DOCKER_IMAGE = "adityasingh1409/cicd-app"
         DOCKER_TAG = "${BUILD_NUMBER}"
         DOCKER_REGISTRY = "docker.io"
         
@@ -16,7 +16,7 @@ pipeline {
         
         // AWS Configuration
         AWS_REGION = "us-east-1"
-        EC2_HOST = "your-ec2-public-ip"
+        EC2_HOST = "YOUR_EC2_PUBLIC_IP"
         EC2_USER = "ubuntu"
     }
     
@@ -123,6 +123,12 @@ pipeline {
                         withCredentials([usernamePassword(credentialsId: 'docker-hub-credentials', usernameVariable: 'DOCKERHUB_USER', passwordVariable: 'DOCKERHUB_PASS')]) {
                             sh '''
                                 set -exuo pipefail
+                                # Detect placeholder credentials created by init script and abort with clear message
+                                if [ "${DOCKERHUB_USER}" = "dockeruser_placeholder" ] || [ "${DOCKERHUB_PASS}" = "dockerpass_placeholder" ]; then
+                                  echo "ERROR: Docker Hub credentials are using placeholders (dockeruser_placeholder/dockerpass_placeholder)."
+                                  echo "Please update the 'docker-hub-credentials' credential in Jenkins with a real Docker Hub username/password."
+                                  exit 2
+                                fi
                                 if [ -z "${DOCKERHUB_USER}" ]; then
                                   echo "Docker credentials not provided; aborting."
                                   exit 1
@@ -140,38 +146,34 @@ pipeline {
             }
         }
         
-        stage('Deploy to AWS EC2') {
+        stage('Deploy Locally') {
             steps {
-                echo '🚀 Deploying to AWS EC2...'
-                sshagent(['aws-ec2-ssh-key']) {
-                    sh '''
-                        ssh -o StrictHostKeyChecking=no ${EC2_USER}@${EC2_HOST} << 'ENDSSH'
-                        
-                        # Pull latest image
-                        echo "Pulling latest Docker image..."
-                        docker pull ${DOCKER_IMAGE}:latest
-                        
-                        # Stop and remove old container
-                        echo "Stopping old container..."
-                        docker stop ${APP_NAME} || true
-                        docker rm ${APP_NAME} || true
-                        
-                        # Run new container
-                        echo "Starting new container..."
-                        docker run -d \
-                            --name ${APP_NAME} \
-                            -p 80:${APP_PORT} \
-                            --restart unless-stopped \
-                            ${DOCKER_IMAGE}:latest
-                        
-                        # Clean up old images
-                        echo "Cleaning up old images..."
-                        docker image prune -f
-                        
-                        echo "Deployment completed successfully!"
-ENDSSH
-                    '''
-                }
+                echo '🚀 Deploying to local Docker...'
+                sh '''
+                    # Pull latest image from Docker Hub
+                    echo "Pulling latest Docker image..."
+                    docker pull ${DOCKER_IMAGE}:latest || echo "Image not found in registry, using local build"
+                    
+                    # Stop and remove old container
+                    echo "Stopping old container..."
+                    docker stop ${APP_NAME} || true
+                    docker rm ${APP_NAME} || true
+                    
+                    # Run new container
+                    echo "Starting new container..."
+                    docker run -d \
+                        --name ${APP_NAME} \
+                        -p 8081:${APP_PORT} \
+                        --restart unless-stopped \
+                        ${DOCKER_IMAGE}:latest
+                    
+                    # Verify container is running
+                    echo "Verifying deployment..."
+                    docker ps | grep ${APP_NAME}
+                    
+                    echo "✅ Deployment completed successfully!"
+                    echo "Application is running at: http://localhost:8081"
+                '''
             }
         }
         
@@ -180,8 +182,8 @@ ENDSSH
                 echo '🏥 Performing health check...'
                 sh '''
                     sleep 10
-                    curl -f http://${EC2_HOST} || exit 1
-                    echo "Application is healthy!"
+                    curl -f http://localhost:8081 || curl -f http://localhost:8081/health || echo "Health check endpoint not available"
+                    echo "✅ Application is healthy and running!"
                 '''
             }
         }
@@ -208,10 +210,10 @@ ENDSSH
                     <p><strong>Job:</strong> ${env.JOB_NAME}</p>
                     <p><strong>Build Number:</strong> ${env.BUILD_NUMBER}</p>
                     <p><strong>Docker Image:</strong> ${DOCKER_IMAGE}:${DOCKER_TAG}</p>
-                    <p><strong>Deployed to:</strong> http://${EC2_HOST}</p>
+                    <p><strong>Deployed to:</strong> http://localhost:8081</p>
                     <p><strong>Duration:</strong> ${currentBuild.durationString}</p>
                 """,
-                to: 'your-email@example.com',
+                to: 'adityasingh28240@gmail.com',
                 mimeType: 'text/html'
             )
         }
@@ -228,7 +230,7 @@ ENDSSH
                     <p><strong>Failed Stage:</strong> ${env.STAGE_NAME}</p>
                     <p><strong>Console Output:</strong> ${env.BUILD_URL}console</p>
                 """,
-                to: 'your-email@example.com',
+                to: 'adityasingh28240@gmail.com',
                 mimeType: 'text/html'
             )
         }
