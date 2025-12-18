@@ -1,4 +1,42 @@
-# CI/CD Pipeline Project - Complete Requirements Document
+# create local config file
+$xml = @'
+<flow-definition plugin="workflow-job@2.40">
+  <actions/>
+  <description>CI pipeline</description>
+  <keepDependencies>false</keepDependencies>
+  <properties/>
+  <definition class="org.jenkinsci.plugins.workflow.cps.CpsScmFlowDefinition" plugin="workflow-cps@2.93">
+    <scm class="hudson.plugins.git.GitSCM" plugin="git@4.10.0">
+      <configVersion>2</configVersion>
+      <userRemoteConfigs>
+        <hudson.plugins.git.UserRemoteConfig>
+          <url>https://github.com/adityasingh1409/CICD-project.git</url>
+        </hudson.plugins.git.UserRemoteConfig>
+      </userRemoteConfigs>
+      <branches>
+        <hudson.plugins.git.BranchSpec>
+          <name>*/main</name>
+        </hudson.plugins.git.BranchSpec>
+      </branches>
+      <doGenerateSubmoduleConfigurations>false</doGenerateSubmoduleConfigurations>
+      <submoduleCfg class="list"/>
+      <extensions/>
+    </scm>
+    <scriptPath>Jenkinsfile</scriptPath>
+    <lightweight>true</lightweight>
+  </definition>
+  <triggers/>
+  <disabled>false</disabled>
+</flow-definition>
+'@
+Set-Content -Path .\cicd-config.xml -Value $xml -Encoding UTF8
+
+# create job dir in container, copy file, set ownership, restart Jenkins, list jobs
+docker exec jenkins-lts mkdir -p /var/jenkins_home/jobs/cicd-pipeline
+docker cp .\cicd-config.xml jenkins-lts:/var/jenkins_home/jobs/cicd-pipeline/config.xml
+docker exec jenkins-lts chown -R jenkins:jenkins /var/jenkins_home/jobs/cicd-pipeline
+docker restart jenkins-lts
+docker exec jenkins-lts ls -la /var/jenkins_home/jobs# CI/CD Pipeline Project - Complete Requirements Document
 
 ## 📋 Table of Contents
 1. [System Requirements](#system-requirements)
