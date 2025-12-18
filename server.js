@@ -122,9 +122,9 @@ app.listen(PORT, () => {
     ╔═══════════════════════════════════════════╗
     ║   🚀 CI/CD Dashboard Server Running      ║
     ╠═══════════════════════════════════════════╣
-    ║   Port: ${PORT}                              ║
+    ║   Port: 3000                             ║
     ║   Environment: ${process.env.NODE_ENV || 'development'}              ║
-    ║   URL: http://localhost:${PORT}              ║
+    ║   URL: http://localhost:3000             
     ╚═══════════════════════════════════════════╝
     `);
 });
